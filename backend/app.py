@@ -9,7 +9,7 @@ from routes.show_routes import show_bp
 from routes.theatre_routes import theatre_bp
 
 # Coordinate with Member 1 before enabling:
-# from routes.movie_routes import movie_bp
+from routes.movie_routes import movie_bp
 
 app = Flask(__name__)
 
@@ -63,7 +63,7 @@ app.register_blueprint(screen_bp)
 app.register_blueprint(seat_bp)
 app.register_blueprint(show_bp)
 app.register_blueprint(booking_bp)
-# app.register_blueprint(movie_bp)
+app.register_blueprint(movie_bp)
 
 
 if __name__ == "__main__":

@@ -138,3 +138,22 @@ def delete_movie(movie_id):
             cursor.close()
     finally:
         conn.close()
+# Check whether a movie has associated shows
+def has_related_shows(movie_id):
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        try:
+            query = """
+                SELECT COUNT(*)
+                FROM shows
+                WHERE movie_id = %s
+            """
+
+            cursor.execute(query, (movie_id,))
+            return cursor.fetchone()[0] > 0
+
+        finally:
+            cursor.close()
+    finally:
+        conn.close()        
