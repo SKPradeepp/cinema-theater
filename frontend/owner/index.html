@@ -111,7 +111,7 @@
         apiRequest("/api/movies"),
         apiRequest("/api/theatres"),
         apiRequest("/api/screens"),
-        apiRequest("/api/shows"),
+        apiRequest("/api/shows?include_past=true"),
       ]);
 
       const movies = extractList(mRes.body?.data, "movies");
@@ -179,3 +179,4 @@
   </script>
 </body>
 </html>
+

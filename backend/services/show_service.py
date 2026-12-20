@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+﻿from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from models.show import (
@@ -31,6 +31,15 @@ def _parse_date(value):
 def _parse_time(value, field_name):
     if isinstance(value, time):
         return value
+    if isinstance(value, timedelta):
+        total_seconds = int(value.total_seconds())
+        if total_seconds < 0:
+            raise ServiceError(f"Invalid {field_name}: expected HH:MM or HH:MM:SS.", 400)
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours >= 24:
+            return time(23, 59, 59)
+        return time(hours, minutes, seconds)
     if not isinstance(value, str) or not value.strip():
         raise ServiceError(f"Invalid {field_name}: expected HH:MM or HH:MM:SS.", 400)
     raw = value.strip()
@@ -54,10 +63,29 @@ def _parse_price(value):
     return price.quantize(Decimal("0.01"))
 
 
+def _is_past_show(show_date_val, end_time_val):
+    now = datetime.now()
+    if show_date_val < now.date():
+        return True
+    if show_date_val == now.date() and end_time_val is not None and end_time_val <= now.time():
+        return True
+    return False
+
+
 def _serialize_show(show):
     if not show:
         return show
     item = dict(show)
+    show_date_val = _parse_date(item["show_date"]) if item.get("show_date") is not None else None
+    end_time_val = (
+        _parse_time(item["end_time"], "end_time") if item.get("end_time") is not None else None
+    )
+    item["is_past"] = (
+        _is_past_show(show_date_val, end_time_val)
+        if show_date_val is not None
+        else False
+    )
+
     for key in ("show_date", "start_time", "end_time", "created_at"):
         if item.get(key) is not None and not isinstance(item[key], str):
             item[key] = str(item[key])
@@ -66,7 +94,13 @@ def _serialize_show(show):
     return item
 
 
-def list_shows(movie_id=None, screen_id=None, show_date=None, status=None):
+def list_shows(
+    movie_id=None,
+    screen_id=None,
+    show_date=None,
+    status=None,
+    include_past=False,
+):
     parsed_movie_id = _parse_positive_int(movie_id, "movie_id") if movie_id is not None else None
     parsed_screen_id = _parse_positive_int(screen_id, "screen_id") if screen_id is not None else None
     parsed_date = _parse_date(show_date).isoformat() if show_date is not None else None
@@ -85,7 +119,10 @@ def list_shows(movie_id=None, screen_id=None, show_date=None, status=None):
         show_date=parsed_date,
         status=parsed_status,
     )
-    return [_serialize_show(r) for r in rows]
+    serialized = [_serialize_show(r) for r in rows]
+    if include_past:
+        return serialized
+    return [row for row in serialized if not row["is_past"]]
 
 
 def fetch_show(show_id):
@@ -159,6 +196,19 @@ def reschedule_show(show_id, payload):
 
     updates = {}
 
+    if "movie_id" in payload:
+        movie_id = _parse_positive_int(payload["movie_id"], "movie_id")
+        if not movie_exists(movie_id):
+            raise ServiceError("Referenced movie not found.", 404)
+        updates["movie_id"] = movie_id
+
+    screen_id_val = existing["screen_id"]
+    if "screen_id" in payload:
+        screen_id_val = _parse_positive_int(payload["screen_id"], "screen_id")
+        if not screen_exists(screen_id_val):
+            raise ServiceError("Referenced screen not found.", 404)
+        updates["screen_id"] = screen_id_val
+
     show_date_val = (
         _parse_date(payload["show_date"])
         if "show_date" in payload
@@ -175,12 +225,16 @@ def reschedule_show(show_id, payload):
         else _parse_time(existing["end_time"], "end_time")
     )
 
-    if any(k in payload for k in ("show_date", "start_time", "end_time")):
+    schedule_changed = any(k in payload for k in ("screen_id", "show_date", "start_time", "end_time"))
+    if schedule_changed:
         if end_time_val <= start_time_val:
             raise ServiceError("end_time must be later than start_time.", 400)
-        updates["show_date"] = show_date_val.isoformat()
-        updates["start_time"] = start_time_val.strftime("%H:%M:%S")
-        updates["end_time"] = end_time_val.strftime("%H:%M:%S")
+        if "show_date" in payload:
+            updates["show_date"] = show_date_val.isoformat()
+        if "start_time" in payload:
+            updates["start_time"] = start_time_val.strftime("%H:%M:%S")
+        if "end_time" in payload:
+            updates["end_time"] = end_time_val.strftime("%H:%M:%S")
 
     if "ticket_price" in payload:
         updates["ticket_price"] = _parse_price(payload["ticket_price"])
@@ -199,9 +253,9 @@ def reschedule_show(show_id, payload):
     if not updates:
         raise ServiceError("No valid fields provided for update.", 400)
 
-    if next_status != "cancelled":
+    if next_status == "scheduled" and (schedule_changed or existing["status"] != "scheduled"):
         overlaps = get_overlapping_shows(
-            existing["screen_id"],
+            screen_id_val,
             show_date_val.isoformat(),
             start_time_val.strftime("%H:%M:%S"),
             end_time_val.strftime("%H:%M:%S"),
