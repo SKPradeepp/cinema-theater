@@ -1,0 +1,181 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CineBook — Owner Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>CineBook · Owner Console</h1>
+    <nav>
+      <a href="index.html">Console</a>
+      <a href="../customer/index.html">Customer Portal</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>Default Fixtures:</strong> Theatre <code>4</code> · Screen <code>3</code> · Show <code>2</code>
+        </div>
+        <button id="refreshAllBtn" class="secondary">Refresh All</button>
+      </div>
+      <div id="banner" class="banner" style="margin-top:12px;"></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Add Movie</h2>
+        <form id="movieForm" class="form-grid">
+          <label>Title <input name="title" required placeholder="Minnale" /></label>
+          <div class="row">
+            <label style="flex:1;">Language <input name="language" value="Tamil" /></label>
+            <label style="flex:1;">Duration (min) <input name="duration_minutes" type="number" min="1" value="150" required /></label>
+          </div>
+          <div class="row">
+            <label style="flex:1;">Rating <input name="rating" value="U/A" /></label>
+            <label style="flex:1;">Release Date <input name="release_date" type="date" /></label>
+          </div>
+          <button type="submit">Create Movie</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Schedule Show</h2>
+        <form id="showForm" class="form-grid">
+          <div class="row">
+            <label style="flex:1;">Movie ID <input name="movie_id" type="number" min="1" required /></label>
+            <label style="flex:1;">Screen ID <input name="screen_id" type="number" min="1" value="3" required /></label>
+          </div>
+          <div class="row">
+            <label style="flex:1;">Show Date <input name="show_date" type="date" required /></label>
+            <label style="flex:1;">Ticket Price <input name="ticket_price" type="number" step="0.01" value="210.00" required /></label>
+          </div>
+          <div class="row">
+            <label style="flex:1;">Start Time <input name="start_time" type="time" step="1" value="18:30:00" required /></label>
+            <label style="flex:1;">End Time <input name="end_time" type="time" step="1" value="21:00:00" required /></label>
+          </div>
+          <button type="submit">Create Show</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Generate Seats for Screen</h2>
+      <form id="seatGenForm" class="row">
+        <label>Screen ID <input name="screen_id" type="number" min="1" value="3" style="width:90px;" required /></label>
+        <label>Rows <input name="rows" type="number" min="1" max="26" value="2" style="width:80px;" required /></label>
+        <label>Cols <input name="cols" type="number" min="1" max="30" value="5" style="width:80px;" required /></label>
+        <label>Seat Type <input name="seat_type" value="standard" style="width:120px;" /></label>
+        <button type="submit" class="secondary">Generate Seats</button>
+      </form>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Movies</h2>
+        <div style="overflow:auto;"><table id="moviesTable"><thead><tr><th>ID</th><th>Title</th><th>Lang</th><th>Min</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>Theatres &amp; Screens</h2>
+        <div style="overflow:auto;"><table id="screensTable"><thead><tr><th>Screen</th><th>Theatre</th><th>Name</th><th>Type</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Shows</h2>
+      <div style="overflow:auto;"><table id="showsTable"><thead><tr><th>ID</th><th>Movie</th><th>Screen</th><th>Date</th><th>Window</th><th>Price</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <h2>Last API Response</h2>
+      <pre id="output">Ready.</pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const banner = document.getElementById("banner");
+    const output = document.getElementById("output");
+
+    function logRes(status, body, okMsg) {
+      output.textContent = JSON.stringify({ status, body }, null, 2);
+      showBanner(banner, okMsg || body?.message || `Status ${status}`, status >= 400);
+    }
+
+    async function loadAll() {
+      const [mRes, tRes, scRes, shRes] = await Promise.all([
+        apiRequest("/api/movies"),
+        apiRequest("/api/theatres"),
+        apiRequest("/api/screens"),
+        apiRequest("/api/shows"),
+      ]);
+
+      const movies = extractList(mRes.body?.data, "movies");
+      document.querySelector("#moviesTable tbody").innerHTML = movies.map((m) =>
+        `<tr><td>${m.movie_id}</td><td>${m.title}</td><td>${m.language || ""}</td><td>${m.duration_minutes || ""}</td></tr>`
+      ).join("") || "<tr><td colspan='4'>No movies</td></tr>";
+
+      const theatres = new Map(extractList(tRes.body?.data, "theatres").map((t) => [t.theatre_id, t.name]));
+      const screens = extractList(scRes.body?.data, "screens");
+      document.querySelector("#screensTable tbody").innerHTML = screens.map((s) =>
+        `<tr><td>${s.screen_id}</td><td>${theatres.get(s.theatre_id) || "#" + s.theatre_id}</td><td>${s.screen_name || ""}</td><td>${s.screen_type || ""}</td></tr>`
+      ).join("") || "<tr><td colspan='4'>No screens</td></tr>";
+
+      const shows = extractList(shRes.body?.data, "shows");
+      document.querySelector("#showsTable tbody").innerHTML = shows.map((s) =>
+        `<tr><td>${s.show_id}</td><td>#${s.movie_id}</td><td>#${s.screen_id}</td><td>${s.show_date}</td><td>${s.start_time}–${s.end_time}</td><td>₹${s.ticket_price}</td><td>${s.status}</td></tr>`
+      ).join("") || "<tr><td colspan='7'>No shows</td></tr>";
+    }
+
+    document.getElementById("movieForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.duration_minutes = Number(payload.duration_minutes);
+      if (!payload.release_date) delete payload.release_date;
+      const { status, body } = await apiRequest("/api/movies", { method: "POST", body: JSON.stringify(payload) });
+      logRes(status, body, status === 201 ? "Movie created." : undefined);
+      if (status === 201) { e.target.reset(); loadAll(); }
+    });
+
+    document.getElementById("showForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        movie_id: Number(fd.get("movie_id")),
+        screen_id: Number(fd.get("screen_id")),
+        show_date: fd.get("show_date"),
+        start_time: fd.get("start_time"),
+        end_time: fd.get("end_time"),
+        ticket_price: Number(fd.get("ticket_price")),
+      };
+      const { status, body } = await apiRequest("/api/shows", { method: "POST", body: JSON.stringify(payload) });
+      logRes(status, body, status === 201 ? "Show scheduled." : undefined);
+      if (status === 201) loadAll();
+    });
+
+    document.getElementById("seatGenForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const screenId = Number(fd.get("screen_id"));
+      const payload = {
+        rows: Number(fd.get("rows")),
+        cols: Number(fd.get("cols")),
+        seat_type: fd.get("seat_type"),
+      };
+      const { status, body } = await apiRequest(`/api/screens/${screenId}/seats/generate`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      logRes(status, body, status < 400 ? `Seat generation finished for screen #${screenId}.` : undefined);
+    });
+
+    document.getElementById("refreshAllBtn").addEventListener("click", loadAll);
+    loadAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CineBook — Seat Map</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>CineBook · Seat Map</h1>
+    <nav>
+      <a href="index.html">Shows</a>
+      <a href="seats.html?show_id=2">Seat Map</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="row">
+        <label>Show ID: <input id="showIdInput" type="number" min="1" value="2" style="width:90px;" /></label>
+        <label>User ID: <input id="userIdInput" type="number" min="1" value="1" style="width:90px;" /></label>
+        <button id="loadSeatsBtn" class="secondary">Load Seats</button>
+      </div>
+      <div id="showMeta" class="row" style="margin-top:12px;color:var(--muted);"></div>
+      <div id="banner" class="banner" style="margin-top:12px;"></div>
+    </section>
+
+    <section class="card">
+      <div class="legend">
+        <span class="avail">Available</span>
+        <span class="sel">Selected</span>
+        <span class="bk">Booked</span>
+        <span class="unav">Unavailable</span>
+      </div>
+      <div class="screen-bar">SCREEN</div>
+      <div id="seatRows" class="seat-rows">Loading seats...</div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>Selected Seats:</strong> <span id="selectedList">None</span> ·
+          <strong>Total:</strong> ₹<span id="totalPrice">0.00</span>
+        </div>
+        <button id="bookBtn" disabled>Confirm Booking</button>
+      </div>
+      <pre id="bookingResult" style="margin-top:12px;">No booking created yet.</pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const showIdInput = document.getElementById("showIdInput");
+    const userIdInput = document.getElementById("userIdInput");
+    const seatRowsEl = document.getElementById("seatRows");
+    const showMetaEl = document.getElementById("showMeta");
+    const selectedListEl = document.getElementById("selectedList");
+    const totalPriceEl = document.getElementById("totalPrice");
+    const bookBtn = document.getElementById("bookBtn");
+    const banner = document.getElementById("banner");
+    const bookingResult = document.getElementById("bookingResult");
+
+    if (params.get("show_id")) showIdInput.value = params.get("show_id");
+
+    let seatsCache = [];
+    let selectedIds = new Set();
+
+    function updateSummary() {
+      const chosen = seatsCache.filter((s) => selectedIds.has(s.seat_id));
+      selectedListEl.textContent = chosen.length
+        ? chosen.map((s) => `${s.row_label}${s.seat_number} (#${s.seat_id})`).join(", ")
+        : "None";
+      const total = chosen.reduce((sum, s) => sum + Number(s.price || 0), 0);
+      totalPriceEl.textContent = total.toFixed(2);
+      bookBtn.disabled = chosen.length === 0;
+    }
+
+    function renderSeats(data) {
+      seatsCache = data.seats || [];
+      const sum = data.summary || {};
+      showMetaEl.innerHTML = `
+        <span>Show #${data.show_id} (${data.show_date} ${data.start_time}–${data.end_time})</span>
+        <span>Base: ₹${data.base_ticket_price}</span>
+        <span>Available: ${sum.available ?? 0}</span>
+        <span>Booked: ${sum.booked ?? 0}</span>
+        <span>Unavailable: ${sum.unavailable ?? 0}</span>
+      `;
+
+      const grouped = new Map();
+      for (const seat of seatsCache) {
+        if (!grouped.has(seat.row_label)) grouped.set(seat.row_label, []);
+        grouped.get(seat.row_label).push(seat);
+      }
+
+      seatRowsEl.innerHTML = [...grouped.entries()].map(([rowLabel, seats]) => `
+        <div class="seat-row">
+          <div class="row-label">${rowLabel}</div>
+          ${seats.map((s) => {
+            const isSel = selectedIds.has(s.seat_id);
+            const cls = isSel ? "seat selected" : `seat ${s.availability}`;
+            const disabled = s.availability !== "available" ? "disabled" : "";
+            return `<button class="${cls}" data-seat-id="${s.seat_id}" ${disabled} title="${s.seat_type} · ₹${s.price} · ${s.availability}">
+              ${rowLabel}${s.seat_number}<br/><span style="font-size:0.72rem;">₹${s.price}</span>
+            </button>`;
+          }).join("")}
+        </div>
+      `).join("");
+
+      seatRowsEl.querySelectorAll("button[data-seat-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.seatId);
+          if (selectedIds.has(id)) selectedIds.delete(id);
+          else selectedIds.add(id);
+          renderSeats(data);
+          updateSummary();
+        });
+      });
+      updateSummary();
+    }
+
+    async function loadSeats(keepSelection = false) {
+      if (!keepSelection) selectedIds.clear();
+      const showId = Number(showIdInput.value);
+      if (!showId) return showBanner(banner, "Enter a valid show_id.", true);
+      const { status, body } = await apiRequest(`/api/shows/${showId}/seats`);
+      if (status !== 200 || !body?.data) {
+        seatRowsEl.innerHTML = "";
+        showBanner(banner, body?.message || `Failed to load seats (${status})`, true);
+        return;
+      }
+      renderSeats(body.data);
+    }
+
+    async function confirmBooking() {
+      clearBanner(banner);
+      const showId = Number(showIdInput.value);
+      const userId = Number(userIdInput.value);
+      const seatIds = [...selectedIds];
+      if (!userId || !seatIds.length) return;
+
+      const { status, body } = await apiRequest("/api/bookings", {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId, show_id: showId, seat_ids: seatIds }),
+      });
+      bookingResult.textContent = JSON.stringify({ status, body }, null, 2);
+
+      if (status === 201) {
+        const bid = body?.data?.booking?.booking_id;
+        saveBookingId(bid);
+        showBanner(banner, `Booking #${bid} confirmed (${body?.data?.booking?.booking_reference}).`);
+        await loadSeats(false);
+      } else if (status === 409) {
+        showBanner(banner, `${body?.message || "Seat conflict."} Refreshing seat map...`, true);
+        await loadSeats(false);
+      } else {
+        showBanner(banner, body?.message || `Booking failed (${status})`, true);
+      }
+    }
+
+    document.getElementById("loadSeatsBtn").addEventListener("click", () => loadSeats(false));
+    bookBtn.addEventListener("click", confirmBooking);
+    loadSeats(false);
+  </script>
+</body>
+</html>
