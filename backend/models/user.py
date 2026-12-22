@@ -1,6 +1,4 @@
-
 from database import get_connection
-
 
 # Create a new customer account
 def create_user(data):
