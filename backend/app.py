@@ -1,3 +1,9 @@
+import os
+from datetime import timedelta
+from dotenv import load_dotenv
+from flask_jwt_extended import JWTManager
+from routes.auth_routes import auth_bp
+
 from flask import Flask, jsonify
 from flask_cors import CORS
 
@@ -11,10 +17,19 @@ from routes.theatre_routes import theatre_bp
 # Coordinate with Member 1 before enabling:
 from routes.movie_routes import movie_bp
 
+load_dotenv()
+
 app = Flask(__name__)
 
 CORS(app)
 
+app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
+
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(minutes=15)
+
+app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=7)
+
+jwt = JWTManager(app)
 
 @app.route("/")
 def home():
@@ -64,7 +79,7 @@ app.register_blueprint(seat_bp)
 app.register_blueprint(show_bp)
 app.register_blueprint(booking_bp)
 app.register_blueprint(movie_bp)
-
+app.register_blueprint(auth_bp)
 
 if __name__ == "__main__":
     app.run(debug=True)
