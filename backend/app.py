@@ -71,8 +71,7 @@ def database_check():
             "status": "error",
             "message": str(error)
         }), 500
-
-
+    
 app.register_blueprint(theatre_bp)
 app.register_blueprint(screen_bp)
 app.register_blueprint(seat_bp)
