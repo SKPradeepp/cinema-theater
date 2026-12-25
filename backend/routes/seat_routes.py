@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, request
+from routes.auth_guard import roles_required
 
 from services.seat_service import (
     edit_seat,
@@ -41,6 +42,7 @@ def get_screen_seats_route(screen_id):
 
 
 @seat_bp.post("/api/screens/<int:screen_id>/seats/generate")
+@roles_required("owner", "admin")
 def generate_screen_seats_route(screen_id):
     try:
         payload = request.get_json(silent=True)
@@ -86,6 +88,7 @@ def get_seat_route(seat_id):
 
 
 @seat_bp.put("/api/seats/<int:seat_id>")
+@roles_required("owner", "admin")
 def update_seat_route(seat_id):
     try:
         payload = request.get_json(silent=True)
@@ -109,6 +112,7 @@ def update_seat_route(seat_id):
 
 
 @seat_bp.delete("/api/seats/<int:seat_id>")
+@roles_required("owner", "admin")
 def delete_seat_route(seat_id):
     try:
         seat = remove_seat(seat_id)

@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, request
-
+from routes.auth_guard import roles_required
 from services.theatre_service import (
     ServiceError,
     add_theatre,
@@ -61,6 +61,7 @@ def get_theatre_route(theatre_id):
 
 
 @theatre_bp.post("")
+@roles_required("owner", "admin")
 def create_theatre_route():
     try:
         payload = request.get_json(silent=True)
@@ -84,6 +85,7 @@ def create_theatre_route():
 
 
 @theatre_bp.put("/<int:theatre_id>")
+@roles_required("owner", "admin")
 def update_theatre_route(theatre_id):
     try:
         payload = request.get_json(silent=True)
@@ -107,6 +109,7 @@ def update_theatre_route(theatre_id):
 
 
 @theatre_bp.delete("/<int:theatre_id>")
+@roles_required("owner", "admin")
 def delete_theatre_route(theatre_id):
     try:
         theatre = remove_theatre(theatre_id)

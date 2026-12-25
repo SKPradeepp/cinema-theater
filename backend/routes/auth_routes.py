@@ -1,4 +1,3 @@
-
 from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import (
     jwt_required,
@@ -113,10 +112,13 @@ def refresh():
     try:
         user_id = get_jwt_identity()
 
-        fetch_user_profile(int(user_id))
+        user = fetch_user_profile(int(user_id))
+        role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+        additional_claims = {"role": role} if role else {}
 
         access_token = create_access_token(
-            identity=user_id
+            identity=user_id,
+            additional_claims=additional_claims
         )
 
         return jsonify({

@@ -1,4 +1,5 @@
-﻿from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request
+from routes.auth_guard import roles_required
 
 from services.show_service import (
     cancel_existing_show,
@@ -81,6 +82,7 @@ def get_show_route(show_id):
 
 
 @show_bp.post("")
+@roles_required("owner", "admin")
 def create_show_route():
     try:
         payload = request.get_json(silent=True)
@@ -104,6 +106,7 @@ def create_show_route():
 
 
 @show_bp.put("/<int:show_id>")
+@roles_required("owner", "admin")
 def update_show_route(show_id):
     try:
         payload = request.get_json(silent=True)
@@ -127,6 +130,7 @@ def update_show_route(show_id):
 
 
 @show_bp.delete("/<int:show_id>")
+@roles_required("owner", "admin")
 def delete_show_route(show_id):
     try:
         show = cancel_existing_show(show_id)

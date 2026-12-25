@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, request
+from routes.auth_guard import roles_required
 
 from services.screen_service import (
     add_screen,
@@ -85,6 +86,7 @@ def get_theatre_screens_route(theatre_id):
 
 
 @screen_bp.post("/api/screens")
+@roles_required("owner", "admin")
 def create_screen_route():
     try:
         payload = request.get_json(silent=True)
@@ -108,6 +110,7 @@ def create_screen_route():
 
 
 @screen_bp.put("/api/screens/<int:screen_id>")
+@roles_required("owner", "admin")
 def update_screen_route(screen_id):
     try:
         payload = request.get_json(silent=True)
@@ -131,6 +134,7 @@ def update_screen_route(screen_id):
 
 
 @screen_bp.delete("/api/screens/<int:screen_id>")
+@roles_required("owner", "admin")
 def delete_screen_route(screen_id):
     try:
         screen = remove_screen(screen_id)
