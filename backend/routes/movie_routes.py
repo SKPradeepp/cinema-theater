@@ -20,31 +20,7 @@ movie_bp = Blueprint(
 )
 
 
-def roles_required(*allowed_roles):
-    def decorator(fn):
-        @wraps(fn)
-        def wrapper(*args, **kwargs):
-            verify_jwt_in_request()
-
-            claims = get_jwt()
-            role = claims.get("role")
-
-            # Fallback if your JWT only stores `sub` (user_id) and not `role`
-            if role is None:
-                user_id = get_jwt_identity()
-                # Replace with your actual user/auth lookup if needed, e.g. fetch_user_by_id(user_id)
-                _ = user_id
-
-            if role not in allowed_roles:
-                return jsonify({
-                    "status": "error",
-                    "message": "Forbidden: owner or admin access required."
-                }), 403
-
-            return fn(*args, **kwargs)
-        return wrapper
-    return decorator
-
+from routes.auth_guard import roles_required
 
 # Retrieve all movies (public)
 @movie_bp.get("")

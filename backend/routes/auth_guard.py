@@ -13,19 +13,20 @@ def roles_required(*allowed_roles):
             verify_jwt_in_request()
 
             claims = get_jwt()
-            role = claims.get("role")
+            role = None
+            user_id = get_jwt_identity()
+
+            try:
+                user = fetch_user_profile(int(user_id))
+                role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+            except (AuthError, TypeError, ValueError):
+                role = claims.get("role")
 
             if role is None:
-                user_id = get_jwt_identity()
-                try:
-                    user = fetch_user_profile(int(user_id))
-                except (AuthError, TypeError, ValueError):
-                    return jsonify({
-                        "status": "error",
-                        "message": "Unauthorized."
-                    }), 401
-
-                role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+                return jsonify({
+                    "status": "error",
+                    "message": "Unauthorized."
+                }), 401
 
             if role not in allowed_roles:
                 return jsonify({
