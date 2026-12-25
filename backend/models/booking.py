@@ -166,6 +166,8 @@ def user_exists(user_id):
             cursor.close()
         if conn is not None and conn.is_connected():
             conn.close()
+
+
 def create_booking_transaction(
     booking_reference,
     user_id,
@@ -239,6 +241,10 @@ def create_booking_transaction(
     except Error as exc:
         if conn is not None and conn.is_connected():
             conn.rollback()
+        if getattr(exc, "errno", None) == 1062:
+            raise ValueError(
+                f"Seats already booked or pending for show {show_id}."
+            ) from exc
         raise RuntimeError(f"Database error while creating booking: {exc}") from exc
     finally:
         if cursor is not None:
