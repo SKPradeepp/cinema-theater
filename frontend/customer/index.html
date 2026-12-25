@@ -30,7 +30,18 @@
     </section>
 
     <section class="card">
+      <h2>Session Token</h2>
+      <div class="row">
+        <input id="jwtInput" type="password" placeholder="Paste JWT access token" />
+        <button id="saveTokenBtn" class="secondary" type="button">Save Token</button>
+        <button id="clearTokenBtn" class="secondary" type="button">Clear</button>
+      </div>
+      <div id="authStatus" class="meta" style="margin-top: 8px;"></div>
+    </section>
+
+    <section class="card">
       <h2>Lookup / Cancel Booking</h2>
+
       <div class="row">
         <input id="bookingIdInput" type="number" min="1" placeholder="Booking ID (e.g. 1)" />
         <button id="lookupBtn" class="secondary">Get Booking</button>
@@ -41,14 +52,25 @@
     </section>
   </main>
 
-  <script src="app.js"></script>
+    <script src="app.js?v=2"></script>
+
   <script>
     const banner = document.getElementById("banner");
     const showsGrid = document.getElementById("showsGrid");
     const dateFilter = document.getElementById("dateFilter");
+    const jwtInput = document.getElementById("jwtInput");
+    const authStatus = document.getElementById("authStatus");
     const bookingIdInput = document.getElementById("bookingIdInput");
     const bookingOutput = document.getElementById("bookingOutput");
     const recentIds = document.getElementById("recentIds");
+
+    function refreshAuthStatus() {
+      const token = getAccessToken();
+      if (jwtInput && !jwtInput.value && token) jwtInput.value = token;
+      authStatus.textContent = token
+        ? "Bearer token saved in localStorage."
+        : "No token saved — booking lookup/cancel will return 401.";
+    }
 
     function renderRecentIds() {
       const ids = getSavedBookings();
@@ -87,12 +109,14 @@
       const id = Number(idOverride || bookingIdInput.value);
       if (!id) return showBanner(banner, "Enter a valid booking_id.", true);
       bookingIdInput.value = id;
-      const { status, body } = await apiRequest(`/api/bookings/${id}`);
+      const { status, body } = await apiRequest(`/api/bookings/${id}`, { auth: true });
       bookingOutput.textContent = JSON.stringify({ status, body }, null, 2);
       if (status === 200) {
         saveBookingId(id);
         renderRecentIds();
         showBanner(banner, `Loaded booking #${id}.`);
+      } else if (status === 401) {
+        showBanner(banner, "Sign in / save a JWT token above before looking up bookings (401).", true);
       } else {
         showBanner(banner, body?.message || `Lookup failed (${status})`, true);
       }
@@ -101,20 +125,37 @@
     async function cancelBooking() {
       const id = Number(bookingIdInput.value);
       if (!id) return showBanner(banner, "Enter a valid booking_id to cancel.", true);
-      const { status, body } = await apiRequest(`/api/bookings/${id}`, { method: "DELETE" });
+      const { status, body } = await apiRequest(`/api/bookings/${id}`, {
+        method: "DELETE",
+        auth: true,
+      });
       bookingOutput.textContent = JSON.stringify({ status, body }, null, 2);
       if (status === 200) {
         showBanner(banner, `Booking #${id} cancelled and seats released.`);
+      } else if (status === 401) {
+        showBanner(banner, "Sign in / save a JWT token above before cancelling bookings (401).", true);
       } else {
         showBanner(banner, body?.message || `Cancel failed (${status})`, true);
       }
     }
 
+    document.getElementById("saveTokenBtn").addEventListener("click", () => {
+      setAccessToken(jwtInput.value);
+      refreshAuthStatus();
+      showBanner(banner, getAccessToken() ? "Saved access token." : "Cleared access token.");
+    });
+    document.getElementById("clearTokenBtn").addEventListener("click", () => {
+      setAccessToken("");
+      jwtInput.value = "";
+      refreshAuthStatus();
+      showBanner(banner, "Cleared access token.");
+    });
     document.getElementById("reloadShowsBtn").addEventListener("click", loadShows);
     dateFilter.addEventListener("change", loadShows);
     document.getElementById("lookupBtn").addEventListener("click", () => loadBooking());
     document.getElementById("cancelBtn").addEventListener("click", cancelBooking);
 
+    refreshAuthStatus();
     renderRecentIds();
     loadShows();
   </script>
