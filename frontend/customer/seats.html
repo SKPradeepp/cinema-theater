@@ -140,18 +140,22 @@
       const seatIds = [...selectedIds];
       if (!userId || !seatIds.length) return;
 
-      const { status, body } = await apiRequest("/api/bookings", {
+            const { status, body } = await apiRequest("/api/bookings", {
         method: "POST",
+        auth: true,
         body: JSON.stringify({ user_id: userId, show_id: showId, seat_ids: seatIds }),
       });
       bookingResult.textContent = JSON.stringify({ status, body }, null, 2);
-
-      if (status === 201) {
+        if (status === 201 || status === 200) {
         const bid = body?.data?.booking?.booking_id;
         saveBookingId(bid);
+        selectedIds.clear();
         showBanner(banner, `Booking #${bid} confirmed (${body?.data?.booking?.booking_reference}).`);
         await loadSeats(false);
+      } else if (status === 401) {
+        showBanner(banner, "Sign in / save a JWT token on Shows before booking (401).", true);
       } else if (status === 409) {
+        selectedSeats.clear();
         showBanner(banner, `${body?.message || "Seat conflict."} Refreshing seat map...`, true);
         await loadSeats(false);
       } else {
