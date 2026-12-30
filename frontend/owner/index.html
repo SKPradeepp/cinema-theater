@@ -1,14 +1,14 @@
-ï»¿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CineBook â€” Owner Portal</title>
+  <title>CineBook — Owner Portal</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header>
-    <h1>CineBook Â· Owner Console</h1>
+    <h1>CineBook · Owner Console</h1>
     <nav>
       <a href="index.html">Console</a>
       <a href="../customer/index.html">Customer Portal</a>
@@ -19,10 +19,18 @@
     <section class="card">
       <div class="row" style="justify-content:space-between;">
         <div>
-          <strong>Default Fixtures:</strong> Theatre <code>4</code> Â· Screen <code>3</code> Â· Show <code>2</code>
+          <strong>Default Fixtures:</strong> Theatre <code>4</code> · Screen <code>3</code> · Show <code>2</code>
         </div>
         <button id="refreshAllBtn" class="secondary">Refresh All</button>
       </div>
+      <form id="loginForm" class="auth-bar" style="margin-top:12px;">
+        <input id="loginEmail" type="email" placeholder="Owner email" required />
+        <input id="loginPassword" type="password" placeholder="Password" required />
+        <button type="submit">Sign In</button>
+        <button id="logoutBtn" type="button" disabled>Sign Out</button>
+        <span id="authStatus">Not signed in</span>
+      </form>
+
       <div id="banner" class="banner" style="margin-top:12px;"></div>
     </section>
 
@@ -127,7 +135,7 @@
 
       const shows = extractList(shRes.body?.data, "shows");
       document.querySelector("#showsTable tbody").innerHTML = shows.map((s) =>
-        `<tr><td>${s.show_id}</td><td>#${s.movie_id}</td><td>#${s.screen_id}</td><td>${s.show_date}</td><td>${s.start_time}â€“${s.end_time}</td><td>â‚¹${s.ticket_price}</td><td>${s.status}</td></tr>`
+        `<tr><td>${s.show_id}</td><td>#${s.movie_id}</td><td>#${s.screen_id}</td><td>${s.show_date}</td><td>${s.start_time}–${s.end_time}</td><td>?${s.ticket_price}</td><td>${s.status}</td></tr>`
       ).join("") || "<tr><td colspan='7'>No shows</td></tr>";
     }
 
@@ -137,7 +145,7 @@
       const payload = Object.fromEntries(fd.entries());
       payload.duration_minutes = Number(payload.duration_minutes);
       if (!payload.release_date) delete payload.release_date;
-      const { status, body } = await apiRequest("/api/movies", { method: "POST", body: JSON.stringify(payload) });
+      const { status, body } = await apiRequest("/api/movies", { auth: true, method: "POST", body: JSON.stringify(payload) });
       logRes(status, body, status === 201 ? "Movie created." : undefined);
       if (status === 201) { e.target.reset(); loadAll(); }
     });
@@ -153,7 +161,7 @@
         end_time: fd.get("end_time"),
         ticket_price: Number(fd.get("ticket_price")),
       };
-      const { status, body } = await apiRequest("/api/shows", { method: "POST", body: JSON.stringify(payload) });
+      const { status, body } = await apiRequest("/api/shows", { auth: true, method: "POST", body: JSON.stringify(payload) });
       logRes(status, body, status === 201 ? "Show scheduled." : undefined);
       if (status === 201) loadAll();
     });
@@ -167,8 +175,7 @@
         cols: Number(fd.get("cols")),
         seat_type: fd.get("seat_type"),
       };
-      const { status, body } = await apiRequest(`/api/screens/${screenId}/seats/generate`, {
-        method: "POST",
+      const { status, body } = await apiRequest(`/api/screens/${screenId}/seats/generate`, { auth: true, method: "POST",
         body: JSON.stringify(payload),
       });
       logRes(status, body, status < 400 ? `Seat generation finished for screen #${screenId}.` : undefined);

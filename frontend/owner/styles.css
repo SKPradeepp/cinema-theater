@@ -129,3 +129,16 @@ pre {
   overflow: auto;
   font-size: 0.83rem;
 }
+
+.auth-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.banner.error.show {
+  background: #3b171b;
+  border: 1px solid #9e2a36;
+  display: block;
+}
