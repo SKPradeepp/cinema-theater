@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -9,9 +9,10 @@
 <body>
   <header>
     <h1>CineBook · Shows</h1>
-    <nav>
+     <nav>
       <a href="index.html">Shows</a>
       <a href="seats.html?show_id=2">Seat Map</a>
+      <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
     </nav>
   </header>
 
@@ -155,9 +156,60 @@
     document.getElementById("lookupBtn").addEventListener("click", () => loadBooking());
     document.getElementById("cancelBtn").addEventListener("click", cancelBooking);
 
-    refreshAuthStatus();
-    renderRecentIds();
-    loadShows();
+    const AUTH_KEYS = [
+      "token",
+      "refresh_token",
+      "role",
+      "user",
+      "cinebook_access_token",
+      "cinebook_user",
+    ];
+
+    function getSavedCustomerUser() {
+      try {
+        return JSON.parse(
+          localStorage.getItem("cinebook_user") ||
+          localStorage.getItem("user") ||
+          "null"
+        );
+      } catch {
+        return null;
+      }
+    }
+
+    function enforceCustomerSession() {
+      const token =
+        (typeof getAccessToken === "function" && getAccessToken()) ||
+        localStorage.getItem("cinebook_access_token") ||
+        localStorage.getItem("token") ||
+        "";
+      if (!token) {
+        window.location.replace("../login.html");
+        return false;
+      }
+      return true;
+    }
+
+    document.getElementById("logoutBtn")?.addEventListener("click", () => {
+      AUTH_KEYS.forEach((k) => localStorage.removeItem(k));
+      window.location.replace("../login.html");
+    });
+
+    const _origRefreshAuth = refreshAuthStatus;
+    refreshAuthStatus = function () {
+      _origRefreshAuth();
+      const user = getSavedCustomerUser();
+      const token = getAccessToken();
+      if (token && user?.email) {
+        authStatus.textContent = `Signed in: ${user.email}${user.role ? ` (${user.role})` : ""}`;
+      }
+    };
+
+    if (enforceCustomerSession()) {
+      refreshAuthStatus();
+      renderRecentIds();
+      loadShows();
+    }
   </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -12,7 +12,9 @@
     <nav>
       <a href="index.html">Shows</a>
       <a href="seats.html?show_id=2">Seat Map</a>
+      <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
     </nav>
+
   </header>
 
   <main>
@@ -165,7 +167,52 @@
 
     document.getElementById("loadSeatsBtn").addEventListener("click", () => loadSeats(false));
     bookBtn.addEventListener("click", confirmBooking);
-    loadSeats(false);
+    const AUTH_KEYS = [
+      "token",
+      "refresh_token",
+      "role",
+      "user",
+      "cinebook_access_token",
+      "cinebook_user",
+    ];
+
+    function enforceCustomerSession() {
+      const token =
+        (typeof getAccessToken === "function" && getAccessToken()) ||
+        localStorage.getItem("cinebook_access_token") ||
+        localStorage.getItem("token") ||
+        "";
+      if (!token) {
+        window.location.replace("../login.html");
+        return false;
+      }
+      return true;
+    }
+
+    function syncCustomerUserId() {
+      try {
+        const user = JSON.parse(
+          localStorage.getItem("cinebook_user") ||
+          localStorage.getItem("user") ||
+          "null"
+        );
+        if (user?.user_id && userIdInput) {
+          userIdInput.value = user.user_id;
+        }
+      } catch {
+        // leave default if unparseable
+      }
+    }
+
+    document.getElementById("logoutBtn")?.addEventListener("click", () => {
+      AUTH_KEYS.forEach((k) => localStorage.removeItem(k));
+      window.location.replace("../login.html");
+    });
+
+    if (enforceCustomerSession()) {
+      syncCustomerUserId();
+      loadSeats(false);
+    }
   </script>
 </body>
 </html>
