@@ -106,86 +106,110 @@
 
   <script src="app.js"></script>
   <script>
-    const banner = document.getElementById("banner");
-    const output = document.getElementById("output");
+    const storedRole = (localStorage.getItem("role") || "").toLowerCase();
+    const storedToken = localStorage.getItem("token");
 
-    function logRes(status, body, okMsg) {
-      output.textContent = JSON.stringify({ status, body }, null, 2);
-      showBanner(banner, okMsg || body?.message || `Status ${status}`, status >= 400);
+    if (!storedToken || storedRole !== "owner") {
+      window.location.replace("../login.html");
+    } else {
+      const banner = document.getElementById("banner");
+      const output = document.getElementById("output");
+      const logoutBtn = document.getElementById("logoutBtn");
+      const authStatus = document.getElementById("authStatus");
+
+      try {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        if (authStatus && user.email) {
+          authStatus.textContent = `Signed in as ${user.email} (${storedRole})`;
+        }
+      } catch (_) {}
+
+      if (logoutBtn) {
+        logoutBtn.disabled = false;
+        logoutBtn.addEventListener("click", () => {
+          ["token", "refresh_token", "role", "user"].forEach((k) => localStorage.removeItem(k));
+          window.location.replace("../login.html");
+        });
+      }
+
+      function logRes(status, body, okMsg) {
+        output.textContent = JSON.stringify({ status, body }, null, 2);
+        showBanner(banner, okMsg || body?.message || `Status ${status}`, status >= 400);
+      }
+
+      async function loadAll() {
+        const [mRes, tRes, scRes, shRes] = await Promise.all([
+          apiRequest("/api/movies"),
+          apiRequest("/api/theatres"),
+          apiRequest("/api/screens"),
+          apiRequest("/api/shows?include_past=true"),
+        ]);
+
+        const movies = extractList(mRes.body?.data, "movies");
+        document.querySelector("#moviesTable tbody").innerHTML = movies.map((m) =>
+          `<tr><td>${m.movie_id}</td><td>${m.title}</td><td>${m.language || ""}</td><td>${m.duration_minutes ?? m.duration ?? ""}</td></tr>`
+        ).join("") || "<tr><td colspan='4'>No movies</td></tr>";
+
+        const theatres = new Map(extractList(tRes.body?.data, "theatres").map((t) => [t.theatre_id, t.name]));
+        const screens = extractList(scRes.body?.data, "screens");
+        document.querySelector("#screensTable tbody").innerHTML = screens.map((s) =>
+          `<tr><td>${s.screen_id}</td><td>${theatres.get(s.theatre_id) || "#" + s.theatre_id}</td><td>${s.screen_name || ""}</td><td>${s.screen_type || ""}</td></tr>`
+        ).join("") || "<tr><td colspan='4'>No screens</td></tr>";
+
+        const shows = extractList(shRes.body?.data, "shows");
+        document.querySelector("#showsTable tbody").innerHTML = shows.map((s) =>
+          `<tr><td>${s.show_id}</td><td>#${s.movie_id}</td><td>#${s.screen_id}</td><td>${s.show_date}</td><td>${s.start_time}–${s.end_time}</td><td>₹${s.ticket_price}</td><td>${s.status}</td></tr>`
+        ).join("") || "<tr><td colspan='7'>No shows</td></tr>";
+      }
+
+      document.getElementById("movieForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const payload = Object.fromEntries(fd.entries());
+        const rawDuration = payload.duration ?? payload.duration_minutes;
+        payload.duration = Number(rawDuration);
+        delete payload.duration_minutes;
+        if (!payload.release_date) delete payload.release_date;
+        const { status, body } = await apiRequest("/api/movies", { auth: true, method: "POST", body: JSON.stringify(payload) });
+        logRes(status, body, status === 201 ? "Movie created." : undefined);
+        if (status === 201) { e.target.reset(); loadAll(); }
+      });
+
+      document.getElementById("showForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const payload = {
+          movie_id: Number(fd.get("movie_id")),
+          screen_id: Number(fd.get("screen_id")),
+          show_date: fd.get("show_date"),
+          start_time: fd.get("start_time"),
+          end_time: fd.get("end_time"),
+          ticket_price: Number(fd.get("ticket_price")),
+        };
+        const { status, body } = await apiRequest("/api/shows", { auth: true, method: "POST", body: JSON.stringify(payload) });
+        logRes(status, body, status === 201 ? "Show scheduled." : undefined);
+        if (status === 201) loadAll();
+      });
+
+      document.getElementById("seatGenForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const screenId = Number(fd.get("screen_id"));
+        const rows = Number(fd.get("rows"));
+        const cols = Number(fd.get("cols"));
+        const payload = {
+          rows,
+          cols,
+          seats_per_row: cols,
+          seat_type: fd.get("seat_type"),
+        };
+        const { status, body } = await apiRequest(`/api/screens/${screenId}/seats/generate`, { auth: true, method: "POST", body: JSON.stringify(payload) });
+        logRes(status, body, status < 400 ? `Seat generation finished for screen #${screenId}.` : undefined);
+      });
+
+      document.getElementById("refreshAllBtn").addEventListener("click", loadAll);
+      loadAll();
     }
-
-    async function loadAll() {
-      const [mRes, tRes, scRes, shRes] = await Promise.all([
-        apiRequest("/api/movies"),
-        apiRequest("/api/theatres"),
-        apiRequest("/api/screens"),
-        apiRequest("/api/shows?include_past=true"),
-      ]);
-
-      const movies = extractList(mRes.body?.data, "movies");
-      document.querySelector("#moviesTable tbody").innerHTML = movies.map((m) =>
-        `<tr><td>${m.movie_id}</td><td>${m.title}</td><td>${m.language || ""}</td><td>${m.duration_minutes ?? m.duration ?? ""}</td></tr>`
-      ).join("") || "<tr><td colspan='4'>No movies</td></tr>";
-
-      const theatres = new Map(extractList(tRes.body?.data, "theatres").map((t) => [t.theatre_id, t.name]));
-      const screens = extractList(scRes.body?.data, "screens");
-      document.querySelector("#screensTable tbody").innerHTML = screens.map((s) =>
-        `<tr><td>${s.screen_id}</td><td>${theatres.get(s.theatre_id) || "#" + s.theatre_id}</td><td>${s.screen_name || ""}</td><td>${s.screen_type || ""}</td></tr>`
-      ).join("") || "<tr><td colspan='4'>No screens</td></tr>";
-
-      const shows = extractList(shRes.body?.data, "shows");
-      document.querySelector("#showsTable tbody").innerHTML = shows.map((s) =>
-        `<tr><td>${s.show_id}</td><td>#${s.movie_id}</td><td>#${s.screen_id}</td><td>${s.show_date}</td><td>${s.start_time}–${s.end_time}</td><td>₹${s.ticket_price}</td><td>${s.status}</td></tr>`
-      ).join("") || "<tr><td colspan='7'>No shows</td></tr>";
-    }
-
-    document.getElementById("movieForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = Object.fromEntries(fd.entries());
-      const rawDuration = payload.duration ?? payload.duration_minutes;
-      payload.duration = Number(rawDuration);
-      delete payload.duration_minutes;
-      if (!payload.release_date) delete payload.release_date;
-      const { status, body } = await apiRequest("/api/movies", { auth: true, method: "POST", body: JSON.stringify(payload) });
-      logRes(status, body, status === 201 ? "Movie created." : undefined);
-      if (status === 201) { e.target.reset(); loadAll(); }
-    });
-
-    document.getElementById("showForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = {
-        movie_id: Number(fd.get("movie_id")),
-        screen_id: Number(fd.get("screen_id")),
-        show_date: fd.get("show_date"),
-        start_time: fd.get("start_time"),
-        end_time: fd.get("end_time"),
-        ticket_price: Number(fd.get("ticket_price")),
-      };
-      const { status, body } = await apiRequest("/api/shows", { auth: true, method: "POST", body: JSON.stringify(payload) });
-      logRes(status, body, status === 201 ? "Show scheduled." : undefined);
-      if (status === 201) loadAll();
-    });
-
-    document.getElementById("seatGenForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const screenId = Number(fd.get("screen_id"));
-      const rows = Number(fd.get("rows"));
-      const cols = Number(fd.get("cols"));
-      const payload = {
-        rows,
-        cols,
-        seats_per_row: cols,
-        seat_type: fd.get("seat_type"),
-      };
-      const { status, body } = await apiRequest(`/api/screens/${screenId}/seats/generate`, { auth: true, method: "POST", body: JSON.stringify(payload) });
-      logRes(status, body, status < 400 ? `Seat generation finished for screen #${screenId}.` : undefined);
-    });
-
-    document.getElementById("refreshAllBtn").addEventListener("click", loadAll);
-    loadAll();
   </script>
 </body>
 </html>
