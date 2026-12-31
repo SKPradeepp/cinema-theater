@@ -74,7 +74,7 @@
     </form>
   </div>
 
-    <script>
+  <script>
     const API_BASE = "http://127.0.0.1:5000/api";
     let mode = "login";
 
@@ -151,10 +151,13 @@
           return;
         }
 
+        const serializedUser = JSON.stringify(user);
         localStorage.setItem("token", token);
+        localStorage.setItem("cinebook_access_token", token);
         if (refreshToken) localStorage.setItem("refresh_token", refreshToken);
         localStorage.setItem("role", role);
-        localStorage.setItem("user", JSON.stringify(user));
+        localStorage.setItem("user", serializedUser);
+        localStorage.setItem("cinebook_user", serializedUser);
 
         msg.className = "msg ok";
         msg.textContent = "Login successful. Redirecting...";
@@ -169,6 +172,5 @@
       }
     });
   </script>
-
 </body>
 </html>
